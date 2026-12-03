@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Search Quality AI</title><link rel="stylesheet" href="popup.css"></head>
+<body><main class="app">
+<header class="header"><h1>Search Quality AI</h1><label class="switch" title="검색 분석 켜기 또는 끄기"><input type="checkbox" id="enabled" role="switch" aria-label="검색 결과 분석 활성화"><span class="switch-track" aria-hidden="true"></span></label><span id="enabled-state" class="sr-only">상태 확인 중</span></header>
+<section class="toolbar" aria-label="분석 설정">
+<div class="setting range-row"><label for="result-limit">검색 결과</label><select id="result-limit"><option value="10">10개</option><option value="20">20개</option><option value="all">로드된 전체</option></select><span id="available"></span></div>
+<div class="setting range-row"><label for="body-limit">본문 분석</label><select id="body-limit"><option value="0">사용 안 함</option><option value="3">3개</option><option value="5">5개</option><option value="10">10개</option><option value="all">관련 글 전체</option></select></div>
+<div class="setting range-row"><label for="display-mode">표시 방식</label><select id="display-mode"><option value="blur">흐림</option><option value="hide">숨김</option><option value="collapse">접기</option></select><button class="secondary" id="restore" disabled>전체 복원</button></div>
+<button class="primary" id="start" disabled><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="8.7" cy="8.7" r="5.1"/><path d="m12.5 12.5 4 4"/></svg><span id="start-label">현재 페이지 분석</span></button>
+<p id="status" class="phase" role="status" aria-live="polite">검색 페이지 확인 중</p>
+</section>
+<section class="overview" aria-label="분석 결과"><div class="section-head"><h2>검색 결과 <strong id="count">0개</strong></h2><div class="stats"><span class="stat keep">표시 <strong id="kept">0</strong></span><span class="stat blur">가림 <strong id="blurred">0</strong><button class="stat-focus" id="focus" hidden aria-label="가린 결과로 이동" title="가린 결과로 이동"></button></span></div></div><div class="breakdown" id="breakdown"></div></section>
+<details id="results" open hidden><summary><span>판정 내역</span><span id="warning-count"></span><svg viewBox="0 0 16 16" class="chevron" fill="none" aria-hidden="true"><path d="m5 6 3 3 3-3"/></svg></summary><ul id="result-list"></ul><p class="detail-help">적합은 세 모델의 판정 정책을 통과한 결과입니다. 판단 보류는 확인이 부족한 결과이며, 가린 글도 개별 복원할 수 있습니다.</p></details>
+<section class="coverage" id="coverage-panel" hidden aria-label="분석 범위"><h2>실행한 분석</h2><div id="coverage"></div><p id="notice"></p></section>
+<section class="connection" aria-label="서버 상태"><div class="connection-line"><span id="server" class="connection-state" data-state="checking" role="status"><i aria-hidden="true"></i><span id="server-label">확인 중</span></span><button class="mode-badge" id="mode" type="button" aria-expanded="false" aria-controls="model-list" disabled>미확인</button></div><ul class="model-list" id="model-list" hidden></ul></section>
+<footer><span>로컬 분석</span><button id="export-feedback" class="text-link" disabled>피드백 내보내기</button><a class="demo-link" href="demo.html" target="_blank" rel="noopener">테스트 페이지 ↗</a><span class="version">v1.1.1 / local</span></footer>
+</main><script src="popup.js"></script></body></html>

@@ -1,0 +1,7 @@
+.sqai-blurred > :not(.sqai-panel) { filter: blur(4px) !important; }
+.sqai-panel { position: relative; filter: none !important; display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 7px 9px; margin: 6px 0; border-left: 2px solid #8b939b; background: #f6f7f8; color: #454950; font: 12px/1.5 "Malgun Gothic", sans-serif; }
+.sqai-panel button { flex: none; margin: 0; padding: 3px 7px; cursor: pointer; color: #333b45; background: #fff; border: 1px solid #d0d3d7; border-radius: 3px; font: inherit; }
+.sqai-panel button:hover { background: #eceef0; }
+.sqai-hidden { display: none !important; }
+.sqai-collapsed > :not(.sqai-panel) { display: none !important; }
+.sqai-collapsed { min-height: 0 !important; height: auto !important; }

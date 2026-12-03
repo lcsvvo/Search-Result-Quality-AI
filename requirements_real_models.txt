@@ -1,0 +1,6 @@
+# Model owners validated separate environments; install together in an isolated venv.
+-r requirements_api.txt
+torch==2.13.0
+transformers==5.15.0
+safetensors==0.8.0
+kss==6.0.6

@@ -1,0 +1,39 @@
+const $=id=>document.getElementById(id);
+let tab, connection={ready:false,mode:null}, latest={phase:'대기',count:0,enabled:true}, checking=false, settings={resultLimit:'10',bodyLimit:'3',displayMode:'blur'}, feedback=[], lastList='', feedbackQueue=Promise.resolve();
+const supported=()=>!!tab?.id&&/^https:\/\/(search\.naver\.com\/|(?:www\.)?google\.(?:com|co\.kr)\/search(?:[?]|$))/.test(tab.url||'');
+async function send(type,extra={}){if(!supported())throw Error('unsupported_tab');return chrome.tabs.sendMessage(tab.id,{type,...extra});}
+const keyFor=item=>JSON.stringify([item.query,item.title]);
+function button(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;return b;}
+function saveFeedback(item,verdict){feedbackQueue=feedbackQueue.catch(()=>{}).then(async()=>{const current=(await chrome.storage.local.get('sqaiFeedback')).sqaiFeedback||[];const key=keyFor(item);feedback=current.filter(x=>x.key!==key);feedback.push({key,query:item.query,title:item.title,user_verdict:verdict,model_category:item.category,model_evidence:item.evidence,warning:item.warning,created_at:new Date().toISOString()});feedback=feedback.slice(-500);await chrome.storage.local.set({sqaiFeedback:feedback});lastList='';render(latest);});return feedbackQueue;}
+function render(s){latest=s;const busy=!!s.busy;
+  $('enabled').checked=s.enabled!==false;$('enabled-state').textContent=s.enabled?'활성화':'비활성화';
+  for(const [id,key] of [['result-limit','resultLimit'],['body-limit','bodyLimit'],['display-mode','displayMode']]){$(id).value=settings[key];$(id).disabled=!s.enabled||(busy&&key!=='displayMode');}
+  $('available').textContent=Number.isFinite(s.available)?`로드 ${s.available}개`:'';
+  $('kept').textContent=s.kept||0;$('blurred').textContent=s.blurred||0;$('count').textContent=`${s.items?.length||0}/${s.count||0}개`;
+  $('status').textContent=connection.error&&!busy?'로컬 서버 연결 필요':s.progress?`${s.phase} / ${s.progress}`:s.phase;
+  $('start').disabled=!supported()||!s.enabled||!connection.ready||busy;$('start-label').textContent=busy?'분석 중…':'현재 페이지 분석';
+  $('restore').disabled=!s.count&&!busy;$('focus').hidden=!s.blurred||settings.displayMode==='hide';
+  $('breakdown').textContent=s.count?`적합 ${s.pass||0}  /  판단 보류 ${s.pending||0}  /  가림 판정 ${(s.items||[]).filter(x=>x.category==='filtered').length}${s.restored?`  /  복원 ${s.restored}`:''}`:'';
+  $('coverage-panel').hidden=!s.count;$('results').hidden=!s.count;$('warning-count').textContent=s.warningCount?`주제 이탈 경고 ${s.warningCount}개`:'';
+  $('coverage').replaceChildren(...[['관련성',s.relevanceCount],['답변 충분성',s.sufficiencyCount],['주제 이탈',s.topicCount]].map(([label,count])=>{const x=document.createElement('span');x.className='chip';x.textContent=`${label} ${count||0}건`;return x;}));
+  $('notice').textContent=s.mode==='mock'?'Mock 결과는 가리지 않습니다.':`본문 확보 ${s.bodyCount||0}건 / 후속 모델 미실행 결과는 판단 보류로 표시`;
+  $('export-feedback').disabled=!feedback.length;
+  const sig=JSON.stringify([s.items||[],feedback.map(x=>[x.key,x.user_verdict])]);if(sig===lastList)return;lastList=sig;
+  $('result-list').replaceChildren(...(s.items||[]).map(item=>{const li=document.createElement('li');const title=document.createElement('span');title.className='result-title';title.textContent=item.title;title.title=item.title;
+    const state=document.createElement('span');state.className='result-state';state.dataset.category=item.category;state.textContent=`${item.revealed?'원본 복원':item.category==='filtered'?'가림 판정':item.category==='pass'?'적합':'판단 보류'} / ${item.reason||'판정 대기'}${item.warning?' / 주제 이탈 경고':''}`;
+    const body=document.createElement('span');body.className='result-state';body.textContent=item.bodyDetail||'';
+    const evidence=document.createElement('span');evidence.className='result-evidence';evidence.textContent=(item.evidence||[]).slice(0,2).map(e=>`${e.kind==='relevance'?'관련성':'충분성'}: ${e.status==='ok'?(Number.isFinite(e.score)?`${e.score.toFixed(3)} (기준 ${e.threshold})`:'통과'):e.status==='error'?'오류':'미확인'}`).join(' / ');
+    const tools=document.createElement('div');tools.className='result-tools';if(item.blurred)tools.append(button('원본 보기',async()=>{await send('restore_one',{result_id:item.result_id});await status();}));
+    if(s.mode==='real'){const saved=feedback.find(x=>x.key===keyFor(item));for(const [label,value] of [['관련 있는 글','relevant'],['관련 없는 글','irrelevant']]){const b=button(label,async()=>{try{await saveFeedback(item,value);}catch{ $('status').textContent='피드백 저장 실패';}});b.dataset.selected=String(saved?.user_verdict===value);tools.append(b);}if(saved){const t=document.createElement('span');t.className='feedback-status';t.textContent='기록됨';tools.append(t);}}
+    li.append(title,state,body,evidence,tools);return li;}));
+}
+async function status(){try{render(await send('status'));}catch{render({...latest,phase:'네이버 또는 Google 검색 탭을 새로고침하세요.',count:0,kept:0,blurred:0,items:[]});}}
+async function checkServer(){if(checking)return;checking=true;try{const r=await chrome.runtime.sendMessage({type:'health'});if(!r?.ok)throw Error();const d=r.data;connection={ready:d.analysis_ready===true,mode:d.mode};$('server').dataset.state=connection.ready?'ready':'waiting';$('server-label').textContent=connection.ready?'연결됨':'모델 준비 중';const keys=['relevance','sufficiency','topic_drift'],labels=['관련성','답변 충분성','주제 이탈'];const n=keys.filter(k=>d.models?.[k]?.inference_ready).length;$('mode').textContent=d.mode==='real'?`실제 모델 ${n}/3 ▾`:'Mock ▾';$('mode').disabled=false;$('model-list').replaceChildren(...keys.map((k,i)=>{const li=document.createElement('li'),a=document.createElement('span'),b=document.createElement('span');a.textContent=`${labels[i]} / ${d.models?.[k]?.model_version||d.models?.[k]?.model_name||'미확인'}`;b.className='model-ready';b.dataset.ready=String(!!d.models?.[k]?.inference_ready);b.textContent=d.models?.[k]?.inference_ready?'준비됨':'미준비';li.append(a,b);return li;}));}catch{connection={ready:false,error:true};$('server').dataset.state='error';$('server-label').textContent='연결 안 됨';$('mode').disabled=true;$('mode').textContent='미확인';$('model-list').hidden=true;}finally{checking=false;render(latest);}}
+(async()=>{[tab]=await chrome.tabs.query({active:true,currentWindow:true});const cfg=await chrome.storage.local.get(['enabled','includeBody','bodyLimit','resultLimit','displayMode','sqaiFeedback']);settings={resultLimit:String(cfg.resultLimit||'10'),bodyLimit:cfg.includeBody===false?'0':String(cfg.bodyLimit||'3'),displayMode:cfg.displayMode||'blur'};feedback=cfg.sqaiFeedback||[];latest.enabled=cfg.enabled!==false;
+  for(const [id,key] of [['result-limit','resultLimit'],['body-limit','bodyLimit'],['display-mode','displayMode']]){$(id).onchange=async()=>{settings[key]=$(id).value;await chrome.storage.local.set({[key]:settings[key],...(key==='bodyLimit'?{includeBody:settings[key]!=='0'}:{})});await status();};}
+  $('enabled').onchange=async()=>{await chrome.storage.local.set({enabled:$('enabled').checked});await status();};
+  $('start').onclick=async()=>{const origins=latest.bodyOrigins||[];try{if(settings.bodyLimit!=='0'&&origins.length)await chrome.permissions.request({origins});}catch{}try{await send('start');}finally{await status();}};
+  $('restore').onclick=async()=>{await send('restore');await status();};$('focus').onclick=async()=>{await send('focus_blurred');window.close();};$('mode').onclick=()=>{const open=$('model-list').hidden;$('model-list').hidden=!open;$('mode').setAttribute('aria-expanded',String(open));};
+  $('export-feedback').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(feedback,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='search-quality-feedback.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+  await status();checkServer();setInterval(status,750);setInterval(checkServer,5000);
+})();
